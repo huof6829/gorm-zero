@@ -164,6 +164,7 @@ func (c *RedisCache) TakeCtx(ctx context.Context, v interface{}, key string, que
 func (c *RedisCache) TakeWithExpireCtx(ctx context.Context, v interface{}, key string, query func(v interface{}) error, expire time.Duration) error {
 	err := c.GetCtx(ctx, key, v)
 	if err == nil {
+		c.client.Expire(ctx, key, expire) // extend the expiration time from the current time
 		return nil
 	}
 

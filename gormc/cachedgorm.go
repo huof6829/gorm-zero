@@ -47,6 +47,7 @@ type (
 		db                 *gorm.DB
 		cache              *RedisCache
 		unstableExpiryTime mathx.Unstable
+		useDeviation       bool // fine-tuning to prevent invaild at the same time
 	}
 
 	Conn struct {
@@ -69,6 +70,17 @@ func NewConnWithCache(db *gorm.DB, c *RedisCache) CachedConn {
 		db:                 db,
 		cache:              c,
 		unstableExpiryTime: mathx.NewUnstable(expiryDeviation),
+		useDeviation:       true,
+	}
+}
+
+// NewConnWithCacheNoDeviation returns a CachedConn with a custom cache but without deviation.
+func NewConnWithCacheNoDeviation(db *gorm.DB, c *RedisCache) CachedConn {
+	return CachedConn{
+		db:                 db,
+		cache:              c,
+		unstableExpiryTime: mathx.NewUnstable(expiryDeviation),
+		useDeviation:       false,
 	}
 }
 
@@ -153,16 +165,23 @@ func (cc CachedConn) QueryRowIndexCtx(ctx context.Context, v interface{}, key st
 	var primaryKey interface{}
 	var found bool
 
+	primaryExpire := cc.cache.expiry + cacheSafeGapBetweenIndexAndPrimary
+	indexExpire := cc.cache.expiry
+	if cc.useDeviation {
+		primaryExpire = cc.aroundDuration(primaryExpire)
+		indexExpire = cc.aroundDuration(indexExpire)
+	}
+
 	queryFunc := func(val interface{}) error {
 		primaryKey, err = indexQuery(cc.db.WithContext(ctx), v)
 		if err != nil {
 			return err
 		}
 		found = true
-		return cc.cache.SetWithExpireCtx(ctx, keyer(primaryKey), v, cc.cache.expiry+cacheSafeGapBetweenIndexAndPrimary)
+		return cc.cache.SetWithExpireCtx(ctx, keyer(primaryKey), v, primaryExpire)
 	}
 
-	if err = cc.cache.TakeWithExpireCtx(ctx, &primaryKey, key, queryFunc, cc.cache.expiry); err != nil {
+	if err = cc.cache.TakeWithExpireCtx(ctx, &primaryKey, key, queryFunc, indexExpire); err != nil {
 		return err
 	}
 	if found {
@@ -178,9 +197,13 @@ func (cc CachedConn) QueryCtx(ctx context.Context, v interface{}, key string, qu
 	defer func() {
 		endSpan(span, err)
 	}()
-	return cc.cache.TakeCtx(ctx, v, key, func(v interface{}) error {
+	expire := cc.cache.expiry
+	if cc.useDeviation {
+		expire = cc.aroundDuration(expire)
+	}
+	return cc.cache.TakeWithExpireCtx(ctx, v, key, func(v interface{}) error {
 		return query(cc.db.WithContext(ctx))
-	})
+	}, expire)
 }
 
 func (cc CachedConn) QueryNoCacheCtx(ctx context.Context, query QueryCtxFn) (err error) {
@@ -226,6 +249,17 @@ func (cc CachedConn) QueryWithCallbackExpireCtx(ctx context.Context, v interface
 
 func (cc CachedConn) aroundDuration(duration time.Duration) time.Duration {
 	return cc.unstableExpiryTime.AroundDuration(duration)
+}
+
+// QueryCtxWithDeviation unmarshals into v with given key, with random deviation applied to expire time. force use deviation!!!
+func (cc CachedConn) QueryCtxWithDeviation(ctx context.Context, v interface{}, key string, query QueryCtxFn) (err error) {
+	ctx, span := startSpan(ctx, "QueryWithDeviation")
+	defer func() {
+		endSpan(span, err)
+	}()
+	return cc.cache.TakeWithExpireCtx(ctx, v, key, func(v interface{}) error {
+		return query(cc.db.WithContext(ctx))
+	}, cc.aroundDuration(cc.cache.expiry))
 }
 
 // SetCache sets v into cache with given key.

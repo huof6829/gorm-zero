@@ -12,7 +12,7 @@ func (m *default{{.upperStartCamelObject}}Model) Delete(ctx context.Context, tx 
         if tx != nil {
             db = tx
         }
-        return db.Delete(&{{.upperStartCamelObject}}{}, {{.lowerStartCamelPrimaryKey}}).Error
+        return db.WithContext(ctx).Delete(&{{.upperStartCamelObject}}{}, {{.lowerStartCamelPrimaryKey}}).Error
 	}, m.GetCacheKeys(data)...){{else}} db := m.conn
         if tx != nil {
             db = tx
@@ -26,7 +26,7 @@ func (m *default{{.upperStartCamelObject}}Model) BatchDelete(ctx context.Context
 	{{if .withCache}}err := batchx.BatchExecCtxV2(ctx, m, datas, func(conn *gorm.DB) error {
 db := conn
 		for _, v := range datas {
-			if err := db.Delete(&v).Error; err != nil {
+			if err := db.WithContext(ctx).Delete(&v).Error; err != nil {
 				return err
 			}
 		}

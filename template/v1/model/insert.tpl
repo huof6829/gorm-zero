@@ -19,7 +19,7 @@ func (m *default{{.upperStartCamelObject}}Model) Insert(ctx context.Context, tx 
         if tx != nil {
             db = tx
         }
-        return db.Create(&data).Error
+        return db.WithContext(ctx).Create(&data).Error
 	}, m.GetCacheKeys(data)...){{else}}db := m.conn
         if tx != nil {
             db = tx
@@ -32,7 +32,7 @@ func (m *default{{.upperStartCamelObject}}Model) BatchInsert(ctx context.Context
     err := batchx.BatchExecCtxV2(ctx, m, news, func(conn *gorm.DB) error {
     db := conn
     		for _, v := range news {
-    			if err := db.Create(&v).Error; err != nil {
+    			if err := db.WithContext(ctx).Create(&v).Error; err != nil {
     				return err
     			}
     		}

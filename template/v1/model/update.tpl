@@ -10,7 +10,7 @@ func (m *default{{.upperStartCamelObject}}Model) Update(ctx context.Context, tx 
         if tx != nil {
             db = tx
         }
-        return db.Save(data).Error
+        return db.WithContext(ctx).Save(data).Error
     }, clearKeys...){{else}}db := m.conn
         if tx != nil {
             db = tx
@@ -25,7 +25,7 @@ func (m *default{{.upperStartCamelObject}}Model) BatchUpdate(ctx context.Context
     err := batchx.BatchExecCtxV2(ctx, m, clearData, func(conn *gorm.DB) error {
 db := conn
 		for _, v := range news {
-			if err := db.Save(&v).Error; err != nil {
+			if err := db.WithContext(ctx).Save(&v).Error; err != nil {
 				return err
 			}
 		}
